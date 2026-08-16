@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Personalised Poster</title>
+
+<style>
+*{
+    box-sizing:border-box;
+}
+
+body{
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:#f3f3f3;
+    color:#222;
+}
+
+.container{
+    max-width:600px;
+    margin:auto;
+    padding:18px;
+}
+
+h1{
+    text-align:center;
+    margin:5px 0 18px;
+    font-size:24px;
+}
+
+.control-box{
+    background:white;
+    padding:18px;
+    border-radius:15px;
+    box-shadow:0 4px 15px rgba(0,0,0,.12);
+    margin-bottom:20px;
+}
+
+label{
+    display:block;
+    font-weight:bold;
+    margin:12px 0 6px;
+}
+
+input[type="text"],
+input[type="file"]{
+    width:100%;
+    padding:12px;
+    border:1px solid #ccc;
+    border-radius:8px;
+    font-size:16px;
+}
+
+button{
+    width:100%;
+    padding:13px;
+    margin-top:12px;
+    border:0;
+    border-radius:9px;
+    font-size:17px;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+#downloadVideo{
+    background:#e85d04;
+    color:white;
+}
+
+#downloadPoster{
+    background:#333;
+    color:white;
+}
+
+button:disabled{
+    opacity:.55;
+    cursor:not-allowed;
+}
+
+.poster-wrapper{
+    width:100%;
+    background:white;
+    padding:0;
+    border-radius:5px;
+    overflow:hidden;
+    box-shadow:0 5px 25px rgba(0,0,0,.2);
+}
+
+#posterCanvas{
+    width:100%;
+    height:auto;
+    display:block;
+}
+
+.progress{
+    display:none;
+    margin-top:15px;
+    text-align:center;
+    font-weight:bold;
+}
+
+.progress-bar{
+    width:100%;
+    height:10px;
+    background:#ddd;
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:8px;
+}
+
+.progress-fill{
+    height:100%;
+    width:0%;
+    background:#e85d04;
+    transition:width .1s linear;
+}
+
+.note{
+    font-size:13px;
+    color:#666;
+    text-align:center;
+    margin-top:10px;
+    line-height:1.5;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>તમારું Personalised Poster બનાવો</h1>
+
+<div class="control-box">
+
+<label>તમારો ફોટો Upload કરો</label>
+<input
+    type="file"
+    id="photoInput"
+    accept="image/*"
+>
+
+<label>તમારું નામ</label>
+<input
+    type="text"
+    id="nameInput"
+    placeholder="તમારું નામ લખો"
+>
+
+<label>પ્રવાસમાં જવાનું ગામ</label>
+<input
+    type="text"
+    id="villageInput"
+    placeholder="ગામનું નામ લખો"
+>
+
+<button id="downloadVideo">
+🎬 Download Poster Video
+</button>
+
+<button id="downloadPoster">
+🖼️ Download Poster Image
+</button>
+
+<div class="progress" id="progressBox">
+
+<div id="progressText">
+Video તૈયાર થઈ રહ્યું છે... કૃપા કરીને રાહ જુઓ.
+</div>
+
+<div class="progress-bar">
+<div class="progress-fill" id="progressFill"></div>
+</div>
+
+</div>
+
+<div class="note">
+Video માં તમારા poster સાથે audio ના પ્રથમ 30 seconds જ રહેશે.
+</div>
+
+</div>
+
+
+<div class="poster-wrapper">
+
+<canvas
+    id="posterCanvas"
+    width="928"
+    height="1640">
+</canvas>
+
+</div>
+
+</div>
+
+
+<script>
+
+/* =========================================================
+   BASIC SETTINGS
+========================================================= */
+
+const POSTER_WIDTH = 928;
+const POSTER_HEIGHT = 1640;
+
+const VIDEO_SECONDS = 30;
+
+/*
+   Your fixed files.
+
+   Put these two files in the SAME GitHub repository
+   as index.html:
+
+       poster.jpg
+       audio.mp3
+*/
+
+const POSTER_FILE = "poster.jpg";
+const AUDIO_FILE = "audio.mp3";
+
+
+/* =========================================================
+   PHOTO FRAME POSITION
+   Based on your supplied A4 poster.
+========================================================= */
+
+/*
+   Photo area:
+
+   x = left position
+   y = top position
+   width = frame width
+   height = frame height
+*/
+
+const PHOTO_BOX = {
+    x: 638,
+    y: 1290,
+    width: 270,
+    height: 270
+};
+
+
+/* =========================================================
+   NAME POSITION
+========================================================= */
+
+const NAME_POSITION = {
+    x: 773,
+    y: 1615,
+
+    maxWidth: 240,
+
+    fontSize: 48,
+
+    minFontSize: 25
+};
+
+
+/* =========================================================
+   VILLAGE POSITION
+========================================================= */
+
+/*
+   Black line area in your poster.
+
+   Village name will appear ON the black line.
+*/
+
+const VILLAGE_POSITION = {
+
+    x: 632,
+
+    y: 1130,
+
+    width: 280,
+
+    height: 45,
+
+    fontSize: 35
+
+};
+
+
+/* =========================================================
+   VARIABLES
+========================================================= */
+
+const canvas = document.getElementById("posterCanvas");
+const ctx = canvas.getContext("2d");
+
+const photoInput = document.getElementById("photoInput");
+const nameInput = document.getElementById("nameInput");
+const villageInput = document.getElementById("villageInput");
+
+const downloadVideo = document.getElementById("downloadVideo");
+const downloadPoster = document.getElementById("downloadPoster");
+
+const progressBox = document.getElementById("progressBox");
+const progressText = document.getElementById("progressText");
+const progressFill = document.getElementById("progressFill");
+
+
+let posterImage = null;
+let userPhoto = null;
+
+
+/* =========================================================
+   LOAD POSTER
+========================================================= */
+
+function loadPoster(){
+
+    return new Promise((resolve,reject)=>{
+
+        const img = new Image();
+
+        img.onload = ()=>{
+
+            posterImage = img;
+
+            redraw();
+
+            resolve();
+
+        };
+
+        img.onerror = ()=>{
+
+            reject(
+                new Error(
+                    "poster.jpg not found. Make sure poster.jpg is in the same folder."
+                )
+            );
+
+        };
+
+        img.src = POSTER_FILE;
+
+    });
+
+}
+
+
+/* =========================================================
+   LOAD USER PHOTO
+========================================================= */
+
+photoInput.addEventListener("change", function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = function(e){
+
+        const img = new Image();
+
+        img.onload = function(){
+
+            userPhoto = img;
+
+            redraw();
+
+        };
+
+        img.src = e.target.result;
+
+    };
+
+    reader.readAsDataURL(file);
+
+});
+
+
+/* =========================================================
+   TEXT UPDATE
+========================================================= */
+
+nameInput.addEventListener("input", redraw);
+
+villageInput.addEventListener("input", redraw);
+
+
+/* =========================================================
+   DRAW PHOTO WITHOUT CROPPING
+========================================================= */
+
+function drawPhotoContain(){
+
+    if(!userPhoto) return;
+
+    const boxX = PHOTO_BOX.x;
+    const boxY = PHOTO_BOX.y;
+
+    const boxW = PHOTO_BOX.width;
+    const boxH = PHOTO_BOX.height;
+
+
+    /*
+       IMPORTANT:
+
+       object-fit: contain style calculation.
+
+       Entire visitor photo remains visible.
+       Photo will NEVER be cropped.
+       Photo will NEVER go outside the frame.
+    */
+
+    const imageRatio =
+        userPhoto.width / userPhoto.height;
+
+    const boxRatio =
+        boxW / boxH;
+
+
+    let drawW;
+    let drawH;
+
+    if(imageRatio > boxRatio){
+
+        drawW = boxW;
+
+        drawH = drawW / imageRatio;
+
+    }else{
+
+        drawH = boxH;
+
+        drawW = drawH * imageRatio;
+
+    }
+
+
+    const drawX =
+        boxX + (boxW - drawW) / 2;
+
+    const drawY =
+        boxY + (boxH - drawH) / 2;
+
+
+    /*
+       Clip strictly to photo frame.
+    */
+
+    ctx.save();
+
+    ctx.beginPath();
+
+    ctx.rect(
+        boxX,
+        boxY,
+        boxW,
+        boxH
+    );
+
+    ctx.clip();
+
+
+    ctx.drawImage(
+        userPhoto,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+    );
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   DRAW NAME
+========================================================= */
+
+function drawName(){
+
+    const name =
+        nameInput.value.trim();
+
+    if(!name) return;
+
+
+    let fontSize =
+        NAME_POSITION.fontSize;
+
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.font =
+        `bold ${fontSize}px Arial`;
+
+
+    /*
+       Automatically reduce font
+       if name is too long.
+    */
+
+    while(
+        ctx.measureText(name).width >
+        NAME_POSITION.maxWidth &&
+        fontSize >
+        NAME_POSITION.minFontSize
+    ){
+
+        fontSize--;
+
+        ctx.font =
+            `bold ${fontSize}px Arial`;
+
+    }
+
+
+    /*
+       Text shadow.
+    */
+
+    ctx.shadowColor =
+        "rgba(0,0,0,.18)";
+
+    ctx.shadowBlur = 3;
+
+    ctx.fillStyle =
+        "#8f2e0f";
+
+
+    ctx.fillText(
+        name,
+        NAME_POSITION.x,
+        NAME_POSITION.y
+    );
+
+
+    ctx.shadowBlur = 0;
+
+}
+
+
+/* =========================================================
+   DRAW VILLAGE NAME
+========================================================= */
+
+function drawVillage(){
+
+    const village =
+        villageInput.value.trim();
+
+    if(!village) return;
+
+
+    ctx.save();
+
+
+    /*
+       Village text size = 35px
+    */
+
+    ctx.font =
+        `bold ${VILLAGE_POSITION.fontSize}px Arial`;
+
+
+    ctx.textAlign = "center";
+
+    ctx.textBaseline = "middle";
+
+
+    /*
+       White text on black line.
+    */
+
+    ctx.fillStyle = "#ffffff";
+
+
+    /*
+       Small shadow for readability.
+    */
+
+    ctx.shadowColor =
+        "rgba(0,0,0,.4)";
+
+    ctx.shadowBlur = 3;
+
+
+    ctx.fillText(
+        village,
+        VILLAGE_POSITION.x +
+        VILLAGE_POSITION.width / 2,
+
+        VILLAGE_POSITION.y +
+        VILLAGE_POSITION.height / 2
+    );
+
+
+    ctx.restore();
+
+}
+
+
+/* =========================================================
+   REDRAW COMPLETE POSTER
+========================================================= */
+
+function redraw(){
+
+    if(!posterImage) return;
+
+
+    /*
+       First draw original poster.
+    */
+
+    ctx.clearRect(
+        0,
+        0,
+        POSTER_WIDTH,
+        POSTER_HEIGHT
+    );
+
+
+    ctx.drawImage(
+        posterImage,
+        0,
+        0,
+        POSTER_WIDTH,
+        POSTER_HEIGHT
+    );
+
+
+    /*
+       Then user photo.
+    */
+
+    drawPhotoContain();
+
+
+    /*
+       Then village.
+    */
+
+    drawVillage();
+
+
+    /*
+       Then name.
+    */
+
+    drawName();
+
+}
+
+
+/* =========================================================
+   DOWNLOAD PNG
+========================================================= */
+
+downloadPoster.addEventListener(
+    "click",
+    function(){
+
+        redraw();
+
+
+        canvas.toBlob(
+            function(blob){
+
+                const url =
+                    URL.createObjectURL(blob);
+
+                const a =
+                    document.createElement("a");
+
+                a.href = url;
+
+                a.download =
+                    "personalised-poster.png";
+
+                document.body.appendChild(a);
+
+                a.click();
+
+                a.remove();
+
+                URL.revokeObjectURL(url);
+
+            },
+            "image/png"
+        );
+
+    }
+);
+
+
+/* =========================================================
+   AUDIO FETCH
+========================================================= */
+
+async function loadAudio(){
+
+    const response =
+        await fetch(AUDIO_FILE);
+
+    if(!response.ok){
+
+        throw new Error(
+            "audio.mp3 not found."
+        );
+
+    }
+
+    const arrayBuffer =
+        await response.arrayBuffer();
+
+    const audioContext =
+        new AudioContext();
+
+
+    const audioBuffer =
+        await audioContext.decodeAudioData(
+            arrayBuffer
+        );
+
+
+    return {
+        audioContext,
+        audioBuffer
+    };
+
+}
+
+
+/* =========================================================
+   CREATE VIDEO
+========================================================= */
+
+async function createVideo(){
+
+    if(!userPhoto){
+
+        alert(
+            "Please upload your photo first."
+        );
+
+        return;
+
+    }
+
+
+    if(
+        !nameInput.value.trim()
+    ){
+
+        alert(
+            "Please enter your name."
+        );
+
+        return;
+
+    }
+
+
+    if(
+        !villageInput.value.trim()
+    ){
+
+        alert(
+            "Please enter the village name."
+        );
+
+        return;
+
+    }
+
+
+    downloadVideo.disabled = true;
+
+    downloadPoster.disabled = true;
+
+    progressBox.style.display =
+        "block";
+
+    progressFill.style.width =
+        "0%";
+
+
+    try{
+
+
+        /* -----------------------------------------
+           DRAW FINAL POSTER
+        ----------------------------------------- */
+
+        redraw();
+
+
+        /* -----------------------------------------
+           CANVAS VIDEO STREAM
+        ----------------------------------------- */
+
+        const fps = 15;
+
+        const canvasStream =
+            canvas.captureStream(fps);
+
+
+        /* -----------------------------------------
+           LOAD AUDIO ONCE
+        ----------------------------------------- */
+
+        progressText.innerText =
+            "Audio તૈયાર થઈ રહ્યું છે...";
+
+
+        const {
+            audioContext,
+            audioBuffer
+        } =
+            await loadAudio();
+
+
+        /*
+           Audio is routed directly
+           into MediaRecorder.
+
+           It is NOT played through the speakers.
+
+           Therefore there is no double audio.
+        */
+
+        const audioSource =
+            audioContext.createBufferSource();
+
+
+        audioSource.buffer =
+            audioBuffer;
+
+
+        const destination =
+            audioContext.createMediaStreamDestination();
+
+
+        audioSource.connect(
+            destination
+        );
+
+
+        /*
+           Only first 30 seconds.
+        */
+
+        const audioDuration =
+            Math.min(
+                VIDEO_SECONDS,
+                audioBuffer.duration
+            );
+
+
+        /* -----------------------------------------
+           COMBINE VIDEO + AUDIO
+        ----------------------------------------- */
+
+        const combinedStream =
+            new MediaStream();
+
+
+        canvasStream
+            .getVideoTracks()
+            .forEach(track=>{
+
+                combinedStream.addTrack(track);
+
+            });
+
+
+        destination
+            .stream
+            .getAudioTracks()
+            .forEach(track=>{
+
+                combinedStream.addTrack(track);
+
+            });
+
+
+        /* -----------------------------------------
+           CHOOSE BEST SUPPORTED CODEC
+        ----------------------------------------- */
+
+        let mimeType =
+            "";
+
+
+        const codecs = [
+
+            "video/webm;codecs=vp9,opus",
+
+            "video/webm;codecs=vp8,opus",
+
+            "video/webm"
+
+        ];
+
+
+        for(
+            const codec of codecs
+        ){
+
+            if(
+                MediaRecorder.isTypeSupported(
+                    codec
+                )
+            ){
+
+                mimeType =
+                    codec;
+
+                break;
+
+            }
+
+        }
+
+
+        if(!mimeType){
+
+            throw new Error(
+                "This browser does not support video recording."
+            );
+
+        }
+
+
+        /* -----------------------------------------
+           MEDIA RECORDER
+        ----------------------------------------- */
+
+        const recorder =
+            new MediaRecorder(
+                combinedStream,
+                {
+                    mimeType: mimeType,
+
+                    videoBitsPerSecond:
+                        2500000,
+
+                    audioBitsPerSecond:
+                        128000
+                }
+            );
+
+
+        const chunks = [];
+
+
+        recorder.ondataavailable =
+            function(event){
+
+                if(
+                    event.data &&
+                    event.data.size > 0
+                ){
+
+                    chunks.push(
+                        event.data
+                    );
+
+                }
+
+            };
+
+
+        const recordingFinished =
+            new Promise(
+                resolve=>{
+
+                    recorder.onstop =
+                        resolve;
+
+                }
+            );
+
+
+        /* -----------------------------------------
+           START RECORDING
+        ----------------------------------------- */
+
+        recorder.start(1000);
+
+
+        /*
+           Start audio only once.
+        */
+
+        await audioContext.resume();
+
+        audioSource.start(0);
+
+
+        /* -----------------------------------------
+           30 SECOND TIMER
+        ----------------------------------------- */
+
+        const startTime =
+            performance.now();
+
+
+        await new Promise(
+            resolve=>{
+
+                function update(){
+
+                    const elapsed =
+                        (performance.now() -
+                        startTime) / 1000;
+
+
+                    const percentage =
+                        Math.min(
+                            100,
+                            (elapsed /
+                            VIDEO_SECONDS) *
+                            100
+                        );
+
+
+                    progressFill.style.width =
+                        percentage + "%";
+
+
+                    progressText.innerText =
+                        `Video તૈયાર થઈ રહ્યું છે... ${Math.floor(percentage)}%`;
+
+
+                    if(
+                        elapsed >=
+                        VIDEO_SECONDS
+                    ){
+
+                        resolve();
+
+                    }else{
+
+                        requestAnimationFrame(
+                            update
+                        );
+
+                    }
+
+                }
+
+                update();
+
+            }
+        );
+
+
+        /* -----------------------------------------
+           STOP RECORDING
+        ----------------------------------------- */
+
+        recorder.stop();
+
+
+        await recordingFinished;
+
+
+        /*
+           Stop tracks.
+        */
+
+        combinedStream
+            .getTracks()
+            .forEach(
+                track =>
+                    track.stop()
+            );
+
+
+        canvasStream
+            .getTracks()
+            .forEach(
+                track =>
+                    track.stop()
+            );
+
+
+        audioSource.stop();
+
+
+        await audioContext.close();
+
+
+        /* -----------------------------------------
+           CREATE VIDEO FILE
+        ----------------------------------------- */
+
+        const blob =
+            new Blob(
+                chunks,
+                {
+                    type: mimeType
+                }
+            );
+
+
+        if(blob.size === 0){
+
+            throw new Error(
+                "Video file is empty."
+            );
+
+        }
+
+
+        /* -----------------------------------------
+           DOWNLOAD
+        ----------------------------------------- */
+
+        progressText.innerText =
+            "Download શરૂ થઈ રહ્યું છે...";
+
+
+        const videoURL =
+            URL.createObjectURL(blob);
+
+
+        const link =
+            document.createElement("a");
+
+
+        link.href =
+            videoURL;
+
+
+        link.download =
+            "personalised-poster-video.webm";
+
+
+        document.body.appendChild(link);
+
+
+        link.click();
+
+
+        link.remove();
+
+
+        /*
+           Give browser time to start download
+           before releasing object URL.
+        */
+
+        setTimeout(
+            function(){
+
+                URL.revokeObjectURL(
+                    videoURL
+                );
+
+            },
+            5000
+        );
+
+
+        progressFill.style.width =
+            "100%";
+
+
+        progressText.innerText =
+            "✅ Video successfully downloaded!";
+
+
+    }catch(error){
+
+        console.error(error);
+
+
+        alert(
+            "Video download error:\n\n" +
+            error.message +
+            "\n\nPlease check that poster.jpg and audio.mp3 are in the same GitHub folder as index.html."
+        );
+
+
+    }finally{
+
+        downloadVideo.disabled =
+            false;
+
+        downloadPoster.disabled =
+            false;
+
+
+        setTimeout(
+            function(){
+
+                progressBox.style.display =
+                    "none";
+
+            },
+            3000
+        );
+
+    }
+
+}
+
+
+/* =========================================================
+   BUTTON
+========================================================= */
+
+downloadVideo.addEventListener(
+    "click",
+    createVideo
+);
+
+
+/* =========================================================
+   START
+========================================================= */
+
+loadPoster().catch(
+    error => {
+
+        alert(error.message);
+
+    }
+);
+
+</script>
+
+</body>
+</html>
